@@ -2,12 +2,6 @@
 
 A little AI dragon that lives on your screen.
 
-There are three versions:
-
-- **Android**: the floating dragon app. Source in `app/`, ready-to-install build in `DragonPal.apk`.
-- **Windows**: the desktop dragon. Source in `windows/`.
-- **Linux**: the desktop dragon, packaged for the main distros. Source in `windows/`, package files in `linux/`.
-
 ## What it can do
 
 - Roams your screen: floats on top of everything, breathes, and wanders around on its own if you let it.
@@ -17,7 +11,6 @@ There are three versions:
 - Has a mood: say something about killing dragons (even in a game or D&D) and it gets all offended and pouty until you apologize.
 - Remembers you: rolling memory plus mood, so it feels like a companion.
 
-## Android
 
 ### Install
 
@@ -63,112 +56,6 @@ You also need `android.jar` from Android 34 (SDK cmdline-tools, `sdkmanager "pla
 ```bash
 ./build.sh
 ```
-
-## Windows
-
-The Windows version is a Python desktop app. Same dragon, same brain, on your PC.
-
-### Install
-
-You need Python 3.8 or newer. Then:
-
-```bash
-cd windows
-pip install -r requirements.txt
-```
-
-The dependencies are optional. Without them the app still runs, but:
-
-- no `pillow` or `mss`: the dragon can't look at your screen
-- no `pyttsx3`: the dragon won't speak out loud
-
-### Run
-
-```bash
-cd windows
-python run.py
-```
-
-A settings window opens. Fill it in and hit Start Dragon, and the little guy appears on your desktop.
-
-### Setup
-
-Same as Android: pick a provider, paste your API key, optionally rename the dragon, then Test connection and Start Dragon.
-
-### Using it
-
-- Click the dragon to open chat, and type a message to talk to it.
-- Drag it around your screen.
-- Click the little eye icon on the dragon to make it look at your screen (needs `pillow` and a vision model).
-- Copy any text (Ctrl+C): the dragon reacts to it, same as highlighting on Android.
-- Roam checkbox: it wanders around on its own.
-- Reset memory: it forgets everything.
-
-Minimize the settings window instead of closing it. Closing it quits the app, dragon and all.
-
-To sanity-check the core logic on any machine:
-
-```bash
-cd windows
-python tests/test_logic.py
-```
-
-### Standalone exe
-
-You don't need Python to get the exe. Every push to master builds one on GitHub's Windows runners. Grab it from the latest Actions run (Actions tab, pick the run, then Artifacts, then DragonPal-windows).
-
-Or build it yourself on a Windows machine:
-
-```bat
-windows\build_exe.bat
-```
-
-That drops `windows\dist\DragonPal.exe`.
-
-## Linux
-
-The Linux version is the same Python app, packaged for the main distros. Every push to master builds them on GitHub Actions and attaches them to the latest release.
-
-Packages:
-
-- Debian / Ubuntu: `dragonpal_1.0.0_all.deb`
-- Fedora / RHEL: `dragonpal-1.0.0-1.noarch.rpm`
-- Arch: `dragonpal-1.0.0-1-any.pkg.tar.zst` (plus a PKGBUILD in `linux/`)
-- Universal: `DragonPal-linux-x86_64.tar.gz` (a single binary, no Python needed)
-
-### Install
-
-Debian / Ubuntu:
-
-```bash
-sudo apt install ./dragonpal_1.0.0_all.deb
-```
-
-Fedora:
-
-```bash
-sudo dnf install ./dragonpal-1.0.0-1.noarch.rpm
-```
-
-Arch:
-
-```bash
-sudo pacman -U ./dragonpal-1.0.0-1-any.pkg.tar.zst
-```
-
-Universal binary: untar it and run `./DragonPal`. It needs Tk 8.6 and X11, which ship with any desktop distro.
-
-### Run
-
-After installing any of the packages, launch it from your app menu (it's called Dragon Pal), or run `dragonpal` in a terminal. Setup is the same as Windows: pick a provider, paste your API key, hit Start Dragon.
-
-### Linux notes
-
-- The packages need Python 3 and Tkinter, which they declare as dependencies.
-- Screen viewing needs `pillow` and `mss` (`pip install pillow mss`) and an X11 session. On Wayland, desktop screen capture is usually blocked by the compositor, so the eye button may not work there.
-- Speech needs `pyttsx3` (`pip install pyttsx3`) plus `espeak` on your system.
-- The shared Python source lives in `windows/dragonpal/` and is reused by every build.
-
 ## Notes
 
 - Your API key never leaves your machine. It's stored locally, and the app talks straight to whatever provider you picked.
