@@ -13,8 +13,8 @@ jobs:
   test:
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.11'
       - name: Run logic tests
@@ -25,7 +25,7 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install tools
         run: |
           sudo sed -i 's|azure\.archive\.ubuntu\.com|archive.ubuntu.com|g' /etc/apt/sources.list /etc/apt/sources.list.d/*.sources 2>/dev/null || true
@@ -49,7 +49,7 @@ jobs:
           dpkg-deb --build "$STAGE" dragonpal_2.0.0_all.deb
           dpkg-deb --info dragonpal_2.0.0_all.deb
           dpkg-deb --contents dragonpal_2.0.0_all.deb
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: DragonPal-deb
           path: dragonpal_2.0.0_all.deb
@@ -60,7 +60,7 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install tools
         run: |
           sudo sed -i 's|azure\.archive\.ubuntu\.com|archive.ubuntu.com|g' /etc/apt/sources.list /etc/apt/sources.list.d/*.sources 2>/dev/null || true
@@ -87,7 +87,7 @@ jobs:
           rpmbuild -bb --define "_topdir $TOP" "$TOP/SPECS/dragonpal.spec"
           cp "$TOP"/RPMS/noarch/*.rpm .
           ls -la *.rpm
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: DragonPal-rpm
           path: '*.rpm'
@@ -108,7 +108,7 @@ jobs:
           pacman -S --noconfirm base-devel git python tk
           useradd -m builder
           echo 'builder ALL=(ALL) NOPASSWD: ALL' >> /etc/sudoers
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Run logic tests
         run: python3 -B windows/tests/test_logic.py
       - name: Build package
@@ -130,7 +130,7 @@ jobs:
           su builder -c "cd '$BUILD' && makepkg -f --noconfirm"
           cp "$BUILD"/*.pkg.tar.zst .
           ls -la *.pkg.tar.zst
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: DragonPal-arch
           path: '*.pkg.tar.zst'
@@ -141,8 +141,8 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.11'
       - name: Install deps
@@ -174,7 +174,7 @@ jobs:
           cd windows/dist
           tar czf DragonPal-linux-x86_64.tar.gz DragonPal
           ls -la
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: DragonPal-linux-universal
           path: windows/dist/DragonPal-linux-x86_64.tar.gz
