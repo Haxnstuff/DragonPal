@@ -10,6 +10,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
+import android.os.Looper;
 import android.speech.tts.TextToSpeech;
 import android.util.DisplayMetrics;
 import android.util.TypedValue;
@@ -27,16 +28,25 @@ import java.util.Random;
 /** The floating dragon: roams, drags, breathes, shows speech bubbles, and speaks. */
 public class DragonOverlayService extends Service implements DragonBus.Listener {
 
+    public static final String ACTION_STOP = "com.dragonpal.OVERLAY_STOP";
+    public static final String ACTION_UPDATE_ROAMING = "com.dragonpal.OVERLAY_ROAMING";
+    public static volatile boolean isRunning = false;
+
     private WindowManager wm;
     private LinearLayout container;
     private ImageView dragon;
     private TextView bubble;
     private ImageView look;
     private WindowManager.LayoutParams params;
-    private final Handler handler = new Handler();
+    private final Handler handler = new Handler(Looper.getMainLooper());
     private final Random rnd = new Random();
     private TextToSpeech tts;
+    private ObjectAnimator breathX;
+    private ObjectAnimator breathY;
+    private ValueAnimator wanderAnim;
     private boolean dragging = false;
+    private boolean roamingEnabled = false;
+    private boolean wanderScheduled = false;
     private int downX, downY, startX, startY;
     private boolean moved = false;
 
@@ -45,10 +55,10 @@ public class DragonOverlayService extends Service implements DragonBus.Listener 
         super.onCreate();
         wm = (WindowManager) getSystemService(WINDOW_SERVICE);
         DragonBus.set(this);
-        // Foreground promotion is optional: if the platform rejects the service type,
-        // we still show the overlay as a normal service rather than crashing the app.
+        boolean fgOk = false;
         try {
             startInForeground();
+            fgOk = true;
         } catch (Exception e) {
             record(e);
         }
@@ -56,12 +66,36 @@ public class DragonOverlayService extends Service implements DragonBus.Listener 
             initTts();
             buildOverlay();
             breathe();
-            if (new MemoryStore(this).roaming()) scheduleWander();
-            new MemoryStore(this).clearLastError();
+            roamingEnabled = new MemoryStore(this).roaming();
+            if (roamingEnabled) startRoaming();
+            isRunning = true;
+            if (fgOk) new MemoryStore(this).clearLastError();
         } catch (Exception e) {
+            isRunning = false;
             record(e);
             stopSelf();
         }
+    }
+
+    @Override
+    public int onStartCommand(Intent intent, int flags, int startId) {
+        if (intent != null) {
+            String action = intent.getAction();
+            if (ACTION_STOP.equals(action)) {
+                stopSelf();
+                return START_NOT_STICKY;
+            }
+            if (ACTION_UPDATE_ROAMING.equals(action)) {
+                boolean enabled = intent.getBooleanExtra("roaming", new MemoryStore(this).roaming());
+                roamingEnabled = enabled;
+                if (enabled) {
+                    startRoaming();
+                } else {
+                    stopRoaming();
+                }
+            }
+        }
+        return START_NOT_STICKY;
     }
 
     private void startInForeground() {
@@ -147,6 +181,7 @@ public class DragonOverlayService extends Service implements DragonBus.Listener 
             case MotionEvent.ACTION_DOWN:
                 dragging = true;
                 moved = false;
+                if (wanderAnim != null) wanderAnim.cancel();
                 downX = (int) e.getRawX();
                 downY = (int) e.getRawY();
                 startX = params.x;
@@ -158,62 +193,86 @@ public class DragonOverlayService extends Service implements DragonBus.Listener 
                 if (Math.abs(dx) > 8 || Math.abs(dy) > 8) moved = true;
                 params.x = startX + dx;
                 params.y = startY + dy;
-                wm.updateViewLayout(container, params);
+                try { wm.updateViewLayout(container, params); } catch (Exception ignored) {}
                 return true;
             case MotionEvent.ACTION_UP:
                 dragging = false;
                 if (!moved) {
-                    // tap = talk
                     hideBubble();
                     Intent i = new Intent(this, ChatActivity.class);
                     i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                     startActivity(i);
                 }
                 return true;
+            case MotionEvent.ACTION_CANCEL:
+                dragging = false;
+                return true;
         }
         return false;
     }
 
     private void breathe() {
-        ObjectAnimator sx = ObjectAnimator.ofFloat(dragon, "scaleX", 1f, 1.07f, 1f);
-        sx.setDuration(1500);
-        sx.setRepeatCount(ValueAnimator.INFINITE);
-        sx.setRepeatMode(ValueAnimator.REVERSE);
-        ObjectAnimator sy = ObjectAnimator.ofFloat(dragon, "scaleY", 1f, 1.07f, 1f);
-        sy.setDuration(1500);
-        sy.setRepeatCount(ValueAnimator.INFINITE);
-        sy.setRepeatMode(ValueAnimator.REVERSE);
-        sx.start();
-        sy.start();
+        breathX = ObjectAnimator.ofFloat(dragon, "scaleX", 1f, 1.07f, 1f);
+        breathX.setDuration(1500);
+        breathX.setRepeatCount(ValueAnimator.INFINITE);
+        breathX.setRepeatMode(ValueAnimator.REVERSE);
+        breathY = ObjectAnimator.ofFloat(dragon, "scaleY", 1f, 1.07f, 1f);
+        breathY.setDuration(1500);
+        breathY.setRepeatCount(ValueAnimator.INFINITE);
+        breathY.setRepeatMode(ValueAnimator.REVERSE);
+        breathX.start();
+        breathY.start();
     }
 
-    private void scheduleWander() {
-        handler.postDelayed(() -> {
+    private final Runnable wanderRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (!roamingEnabled || !isRunning) {
+                wanderScheduled = false;
+                return;
+            }
             wander();
-            scheduleWander();
-        }, 3500);
+            handler.postDelayed(this, 3500);
+        }
+    };
+
+    private void startRoaming() {
+        if (wanderScheduled) return;
+        wanderScheduled = true;
+        handler.postDelayed(wanderRunnable, 3500);
+    }
+
+    private void stopRoaming() {
+        wanderScheduled = false;
+        handler.removeCallbacks(wanderRunnable);
+        if (wanderAnim != null) {
+            wanderAnim.cancel();
+            wanderAnim = null;
+        }
     }
 
     private void wander() {
-        if (dragging) return;
+        if (dragging || container == null) return;
         DisplayMetrics dm = new DisplayMetrics();
         wm.getDefaultDisplay().getRealMetrics(dm);
-        int w = dragon.getWidth() > 0 ? dragon.getWidth() : dp(70);
-        int h = dragon.getHeight() > 0 ? dragon.getHeight() : dp(70);
+        int w = dragon.getWidth() > 0 ? dragon.getWidth() : dp(80);
+        int h = dragon.getHeight() > 0 ? dragon.getHeight() : dp(80);
         int maxX = Math.max(1, dm.widthPixels - w);
         int maxY = Math.max(1, dm.heightPixels - h);
         int tx = rnd.nextInt(maxX + 1);
         int ty = rnd.nextInt(maxY + 1);
         final int sx = params.x, sy = params.y;
-        ValueAnimator va = ValueAnimator.ofFloat(0f, 1f);
-        va.setDuration(1700);
-        va.addUpdateListener(a -> {
+        if (wanderAnim != null) wanderAnim.cancel();
+        wanderAnim = ValueAnimator.ofFloat(0f, 1f);
+        wanderAnim.setDuration(1700);
+        wanderAnim.addUpdateListener(a -> {
+            if (dragging || !roamingEnabled || !isRunning || container == null) return;
             float f = (float) a.getAnimatedValue();
             params.x = (int) (sx + (tx - sx) * f);
             params.y = (int) (sy + (ty - sy) * f);
             try { wm.updateViewLayout(container, params); } catch (Exception ignored) {}
         });
-        va.start();
+        wanderAnim.start();
     }
 
     private void requestLook() {
@@ -229,7 +288,6 @@ public class DragonOverlayService extends Service implements DragonBus.Listener 
 
     @Override
     public void onMessage(String text) {
-        // DragonBus posts arrive from background threads (AI callbacks); UI must run on main.
         handler.post(() -> {
             showBubble(text);
             speak(text);
@@ -237,10 +295,12 @@ public class DragonOverlayService extends Service implements DragonBus.Listener 
     }
 
     private void showBubble(String text) {
+        if (bubble == null) return;
+        bubble.animate().cancel();
         bubble.setText(text);
         bubble.setVisibility(View.VISIBLE);
         bubble.setAlpha(0f);
-        bubble.animate().alpha(1f).setDuration(220).start();
+        bubble.animate().alpha(1f).setDuration(220).withEndAction(null).start();
         handler.removeCallbacks(hideRunnable);
         handler.postDelayed(hideRunnable, 10000);
     }
@@ -248,11 +308,16 @@ public class DragonOverlayService extends Service implements DragonBus.Listener 
     private final Runnable hideRunnable = this::hideBubble;
 
     private void hideBubble() {
-        bubble.animate().alpha(0f).setDuration(200).withEndAction(() -> bubble.setVisibility(View.GONE)).start();
+        if (bubble == null) return;
+        bubble.animate().alpha(0f).setDuration(200).withEndAction(() -> {
+            if (bubble != null) bubble.setVisibility(View.GONE);
+        }).start();
     }
 
     private void speak(String text) {
-        if (tts != null) tts.speak(text, TextToSpeech.QUEUE_ADD, null, "dragon");
+        if (tts == null || text == null || text.isEmpty()) return;
+        if (!new MemoryStore(this).ttsEnabled()) return;
+        tts.speak(text, TextToSpeech.QUEUE_ADD, null, "dragon");
     }
 
     @Override
@@ -260,11 +325,17 @@ public class DragonOverlayService extends Service implements DragonBus.Listener 
 
     @Override
     public void onDestroy() {
+        isRunning = false;
+        roamingEnabled = false;
         DragonBus.set(null);
         handler.removeCallbacksAndMessages(null);
+        if (breathX != null) breathX.cancel();
+        if (breathY != null) breathY.cancel();
+        if (wanderAnim != null) wanderAnim.cancel();
         if (tts != null) { tts.stop(); tts.shutdown(); }
         if (container != null) {
             try { wm.removeView(container); } catch (Exception ignored) {}
+            container = null;
         }
         super.onDestroy();
     }

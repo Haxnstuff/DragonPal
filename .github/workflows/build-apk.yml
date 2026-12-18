@@ -1,0 +1,52 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [master]
+    paths:
+      - 'app/**'
+      - 'build.sh'
+      - 'build_apk.py'
+      - 'strip_mp.py'
+      - '.github/workflows/build-apk.yml'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK 34 components
+        run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platforms;android-34" "build-tools;34.0.0"
+
+      - name: Run Android pure-Java logic tests
+        run: |
+          mkdir -p build/test_obj
+          javac --release 8 -encoding UTF-8 -Xlint:-options \
+            -classpath "$ANDROID_HOME/platforms/android-34/android.jar" \
+            -d build/test_obj \
+            app/src/com/dragonpal/ModelCatalog.java \
+            app/src/com/dragonpal/DragonPersona.java \
+            app/src/com/dragonpal/MemoryStore.java \
+            app/tests/LogicTest.java
+          java -cp "build/test_obj:$ANDROID_HOME/platforms/android-34/android.jar" LogicTest
+
+      - name: Build and verify APK
+        run: python3 build_apk.py
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DragonPal-android
+          path: DragonPal.apk
+          if-no-files-found: error

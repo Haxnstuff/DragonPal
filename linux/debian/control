@@ -1,5 +1,5 @@
 Package: dragonpal
-Version: 1.0.0
+Version: 2.0.0
 Section: utils
 Priority: optional
 Architecture: all
@@ -8,7 +8,7 @@ Recommends: python3-pil
 Suggests: espeak
 Maintainer: Haxnstuff <jlukasgammon@gmail.com>
 Description: A little AI dragon that lives on your screen
- DragonPal is a floating desktop AI companion. It roams your screen, talks
- out loud, remembers you, reacts to text you copy, and can look at your
- screen with a vision model. This package installs the Python source plus a
- launcher and desktop entry.
+ DragonPal is a floating AI companion for Android and desktop. It roams your
+ screen, speaks replies out loud, remembers conversations, reacts to selected
+ text, looks at your screen with vision models, and supports free open-weight
+ models, API keys, subscription bridges, and local AI servers.

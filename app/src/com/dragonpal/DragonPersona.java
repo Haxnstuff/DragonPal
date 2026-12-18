@@ -1,7 +1,18 @@
 package com.dragonpal;
 
-/** The dragon's personality: system prompt + grumpy/protective mood engine. */
+import java.util.regex.Pattern;
+
+/** The dragon's personality: system prompt, grumpy/protective mood engine, and secret filter. */
 public class DragonPersona {
+
+    private static final Pattern[] SECRET_PATTERNS = {
+            Pattern.compile("(?:^|[\\s=:\"'])(?:sk-[A-Za-z0-9_\\-]{16,}|sk-ant-[A-Za-z0-9_\\-]{16,})"),
+            Pattern.compile("(?:^|[\\s=:\"'])(?:AIza[0-9A-Za-z_\\-]{25,}|gsk_[A-Za-z0-9]{20,}|hf_[A-Za-z0-9]{20,})"),
+            Pattern.compile("(?:^|[\\s=:\"'])(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|xox[baprs]-[A-Za-z0-9\\-]{16,})"),
+            Pattern.compile("Bearer\\s+[A-Za-z0-9\\-._~+/]+=*", Pattern.CASE_INSENSITIVE),
+            Pattern.compile("eyJ[A-Za-z0-9_\\-]{10,}\\.eyJ[A-Za-z0-9_\\-]{10,}\\.[A-Za-z0-9_\\-]{10,}"),
+            Pattern.compile("-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----")
+    };
 
     public static String systemPrompt(MemoryStore m) {
         String name = m.dragonName();
@@ -30,7 +41,7 @@ public class DragonPersona {
         return sb.toString();
     }
 
-    /** Returns "grumpy" if the text is about hurting dragons. */
+    /** Returns true if the text is about hurting dragons. */
     public static boolean isDragonThreat(String text) {
         if (text == null) return false;
         String t = " " + text.toLowerCase() + " ";
@@ -52,6 +63,33 @@ public class DragonPersona {
                 "my bad", "i meant", "in a game", "board game", "video game", "story", "i would never",
                 "i'd never", "forgive"};
         for (String a : ap) if (t.contains(a)) return true;
+        return false;
+    }
+
+    /** Returns true if text appears to contain an API key, auth token, or private key. */
+    public static boolean looksLikeSecret(String text) {
+        if (text == null) return false;
+        String s = text.trim();
+        if (s.isEmpty()) return false;
+        for (Pattern p : SECRET_PATTERNS) {
+            if (p.matcher(s).find()) return true;
+        }
+        if (!s.contains(" ") && !s.contains("\n") && !s.contains("\t") && s.length() >= 32) {
+            String low = s.toLowerCase();
+            if (!low.startsWith("http://") && !low.startsWith("https://")
+                    && !low.startsWith("file://") && !low.startsWith("/")) {
+                boolean hasLower = false, hasUpper = false, hasDigit = false, hasSym = false;
+                for (int i = 0; i < s.length(); i++) {
+                    char ch = s.charAt(i);
+                    if (ch >= 'a' && ch <= 'z') hasLower = true;
+                    else if (ch >= 'A' && ch <= 'Z') hasUpper = true;
+                    else if (ch >= '0' && ch <= '9') hasDigit = true;
+                    else if ("_-+=/.:".indexOf(ch) >= 0) hasSym = true;
+                }
+                int classes = (hasLower ? 1 : 0) + (hasUpper ? 1 : 0) + (hasDigit ? 1 : 0) + (hasSym ? 1 : 0);
+                if (classes >= 3) return true;
+            }
+        }
         return false;
     }
 

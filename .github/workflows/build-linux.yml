@@ -18,7 +18,7 @@ jobs:
         with:
           python-version: '3.11'
       - name: Run logic tests
-        run: python3 windows/tests/test_logic.py
+        run: python3 -B windows/tests/test_logic.py
 
   deb:
     needs: test
@@ -34,24 +34,25 @@ jobs:
       - name: Smoke test GUI (headless)
         run: |
           cd windows
-          xvfb-run -a timeout 25 python3 -c "import dragonpal.app as a; app=a.DragonPal(); app.root.after(2500, app.root.destroy); app.root.mainloop(); print('GUI OK')"
+          xvfb-run -a timeout 25 python3 -B -c "import dragonpal.app as a; app=a.DragonPal(); app.provider.current(9); app._on_provider_changed(); app.start_dragon(); app.overlay.show_bubble('hi'); app.open_chat(); app.root.after(1500, app._on_close); app.root.mainloop(); print('GUI OK')"
       - name: Stage and build deb
         run: |
           set -e
           STAGE="$RUNNER_TEMP/stage"
           rm -rf "$STAGE"; mkdir -p "$STAGE/DEBIAN" "$STAGE/opt/dragonpal" "$STAGE/usr/bin" "$STAGE/usr/share/applications" "$STAGE/usr/share/icons/hicolor/256x256/apps"
           cp -r windows/dragonpal "$STAGE/opt/dragonpal/"
+          find "$STAGE" -name '__pycache__' -exec rm -rf {} +
           cp linux/debian/control "$STAGE/DEBIAN/control"
           cp linux/dragonpal "$STAGE/usr/bin/dragonpal"; chmod 755 "$STAGE/usr/bin/dragonpal"
           cp linux/DragonPal.desktop "$STAGE/usr/share/applications/"
           cp linux/dragonpal.png "$STAGE/usr/share/icons/hicolor/256x256/apps/"
-          dpkg-deb --build "$STAGE" dragonpal_1.0.0_all.deb
-          dpkg-deb --info dragonpal_1.0.0_all.deb
-          dpkg-deb --contents dragonpal_1.0.0_all.deb
+          dpkg-deb --build "$STAGE" dragonpal_2.0.0_all.deb
+          dpkg-deb --info dragonpal_2.0.0_all.deb
+          dpkg-deb --contents dragonpal_2.0.0_all.deb
       - uses: actions/upload-artifact@v4
         with:
           name: DragonPal-deb
-          path: dragonpal_1.0.0_all.deb
+          path: dragonpal_2.0.0_all.deb
           if-no-files-found: error
 
   rpm:
@@ -68,19 +69,20 @@ jobs:
       - name: Smoke test GUI (headless)
         run: |
           cd windows
-          xvfb-run -a timeout 25 python3 -c "import dragonpal.app as a; app=a.DragonPal(); app.root.after(2500, app.root.destroy); app.root.mainloop(); print('GUI OK')"
+          xvfb-run -a timeout 25 python3 -B -c "import dragonpal.app as a; app=a.DragonPal(); app.provider.current(9); app._on_provider_changed(); app.start_dragon(); app.overlay.show_bubble('hi'); app.open_chat(); app.root.after(1500, app._on_close); app.root.mainloop(); print('GUI OK')"
       - name: Stage and build rpm
         run: |
           set -e
           TOP="$HOME/rpmbuild"
           mkdir -p "$TOP"/BUILD "$TOP"/RPMS "$TOP"/SOURCES "$TOP"/SPECS "$TOP"/SRPMS
-          STAGE="$RUNNER_TEMP/stage/dragonpal-1.0.0"
+          STAGE="$RUNNER_TEMP/stage/dragonpal-2.0.0"
           rm -rf "$RUNNER_TEMP/stage"; mkdir -p "$STAGE"
           cp -r windows/dragonpal "$STAGE/"
+          find "$STAGE" -name '__pycache__' -exec rm -rf {} +
           cp linux/dragonpal "$STAGE/dragonpal-launcher"
           cp linux/DragonPal.desktop "$STAGE/"
           cp linux/dragonpal.png "$STAGE/"
-          tar czf "$TOP/SOURCES/dragonpal-1.0.0.tar.gz" -C "$RUNNER_TEMP/stage" dragonpal-1.0.0
+          tar czf "$TOP/SOURCES/dragonpal-2.0.0.tar.gz" -C "$RUNNER_TEMP/stage" dragonpal-2.0.0
           cp linux/dragonpal.spec "$TOP/SPECS/"
           rpmbuild -bb --define "_topdir $TOP" "$TOP/SPECS/dragonpal.spec"
           cp "$TOP"/RPMS/noarch/*.rpm .
@@ -108,21 +110,22 @@ jobs:
           echo 'builder ALL=(ALL) NOPASSWD: ALL' >> /etc/sudoers
       - uses: actions/checkout@v4
       - name: Run logic tests
-        run: python3 windows/tests/test_logic.py
+        run: python3 -B windows/tests/test_logic.py
       - name: Build package
         run: |
           set -e
-          STAGE="$RUNNER_TEMP/stage/dragonpal-1.0.0"
+          STAGE="$RUNNER_TEMP/stage/dragonpal-2.0.0"
           rm -rf "$RUNNER_TEMP/stage"; mkdir -p "$STAGE"
           cp -r windows/dragonpal "$STAGE/"
+          find "$STAGE" -name '__pycache__' -exec rm -rf {} +
           cp linux/dragonpal "$STAGE/dragonpal-launcher"
           cp linux/DragonPal.desktop "$STAGE/"
           cp linux/dragonpal.png "$STAGE/"
-          tar czf dragonpal-1.0.0.tar.gz -C "$RUNNER_TEMP/stage" dragonpal-1.0.0
+          tar czf dragonpal-2.0.0.tar.gz -C "$RUNNER_TEMP/stage" dragonpal-2.0.0
           BUILD="$RUNNER_TEMP/build"
           rm -rf "$BUILD"; mkdir -p "$BUILD"
           cp linux/PKGBUILD "$BUILD/"
-          cp dragonpal-1.0.0.tar.gz "$BUILD/"
+          cp dragonpal-2.0.0.tar.gz "$BUILD/"
           chown -R builder:builder "$BUILD"
           su builder -c "cd '$BUILD' && makepkg -f --noconfirm"
           cp "$BUILD"/*.pkg.tar.zst .

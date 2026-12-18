@@ -4,13 +4,15 @@ ROOT="$(cd "$(dirname "$0")" && pwd)"
 APP="$ROOT/app"
 BUILD="$ROOT/build"
 
-# android.jar: set ANDROID_JAR, or drop an SDK under ./sdk, or use $ANDROID_HOME.
+# android.jar: set ANDROID_JAR, or drop an SDK under ./sdk, or use $ANDROID_HOME/$ANDROID_SDK_ROOT.
 if [ -n "$ANDROID_JAR" ]; then
   AJ="$ANDROID_JAR"
 elif [ -f "$ROOT/sdk/platforms/android-34/android.jar" ]; then
   AJ="$ROOT/sdk/platforms/android-34/android.jar"
 elif [ -n "$ANDROID_HOME" ] && [ -f "$ANDROID_HOME/platforms/android-34/android.jar" ]; then
   AJ="$ANDROID_HOME/platforms/android-34/android.jar"
+elif [ -n "$ANDROID_SDK_ROOT" ] && [ -f "$ANDROID_SDK_ROOT/platforms/android-34/android.jar" ]; then
+  AJ="$ANDROID_SDK_ROOT/platforms/android-34/android.jar"
 else
   echo "Set ANDROID_JAR to android-34's android.jar (or put an SDK in ./sdk)." >&2
   exit 1
@@ -47,6 +49,13 @@ echo "== package =="
 cp "$BUILD/resources.apk" "$BUILD/unsigned.apk"
 (cd "$BUILD/dex" && zip -q "$BUILD/unsigned.apk" classes.dex)
 
+TO_SIGN="$BUILD/unsigned.apk"
+if command -v zipalign >/dev/null 2>&1; then
+  echo "== zipalign =="
+  zipalign -f -p 4 "$BUILD/unsigned.apk" "$BUILD/aligned.apk"
+  TO_SIGN="$BUILD/aligned.apk"
+fi
+
 echo "== sign =="
 KS="$ROOT/keystore.jks"
 if [ ! -f "$KS" ]; then
@@ -55,7 +64,7 @@ if [ ! -f "$KS" ]; then
     -dname "CN=haxnstuff, O=haxnstuff, C=US" 2>/dev/null
 fi
 apksigner sign --ks "$KS" --ks-pass pass:dragonpass --key-pass pass:dragonpass \
-  --out "$ROOT/DragonPal.apk" "$BUILD/unsigned.apk"
+  --out "$ROOT/DragonPal.apk" "$TO_SIGN"
 
 echo "== verify =="
 apksigner verify "$ROOT/DragonPal.apk"

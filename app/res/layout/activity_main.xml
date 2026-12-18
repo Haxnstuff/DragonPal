@@ -55,7 +55,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
-            android:text="Pick a provider and everything is filled in for you."
+            android:text="Free open-weight, API keys, subscription bridges, or local servers."
             android:textSize="13sp"
             android:textColor="#a9a9c0"/>
 
@@ -66,10 +66,18 @@
             android:layout_marginTop="8dp"/>
 
         <TextView
+            android:id="@+id/provider_hint"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
-            android:text="API key"
+            android:layout_marginTop="4dp"
+            android:textSize="12sp"
+            android:textColor="#8be09b"/>
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="API key / Bridge token"
             android:textSize="13sp"
             android:textColor="#a9a9c0"/>
 
@@ -77,7 +85,7 @@
             android:id="@+id/apikey"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:hint="sk-..."
+            android:hint="sk-... (optional for local/bridge without auth)"
             android:inputType="textPassword"/>
 
         <CheckBox
@@ -90,7 +98,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
-            android:text="Advanced (already filled in, but you can edit)"
+            android:text="Endpoint and model"
             android:textSize="12sp"
             android:textColor="#7c7c94"/>
 
@@ -101,12 +109,27 @@
             android:hint="API base URL"
             android:inputType="textUri"/>
 
-        <AutoCompleteTextView
-            android:id="@+id/model"
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:hint="Chat model"
-            android:inputType="text"/>
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
+
+            <AutoCompleteTextView
+                android:id="@+id/model"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:hint="Chat model"
+                android:inputType="text"/>
+
+            <Button
+                android:id="@+id/btn_refresh_models"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:text="Refresh"/>
+        </LinearLayout>
 
         <TextView
             android:layout_width="wrap_content"
@@ -121,7 +144,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
-            android:text="Optional. Leave on &quot;Same as chat&quot; to reuse the provider above."
+            android:text="Optional. Leave on &quot;Same as chat provider&quot; to reuse the provider above."
             android:textSize="13sp"
             android:textColor="#a9a9c0"/>
 
@@ -185,7 +208,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
-            android:text="PERMISSIONS"
+            android:text="DRAGON &amp; PERMISSIONS"
             android:textSize="12sp"
             android:textStyle="bold"
             android:textColor="#88c038"/>
@@ -203,6 +226,18 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
             android:text="Roam around the screen (wander)"/>
+
+        <CheckBox
+            android:id="@+id/tts_enabled"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Speak replies out loud (TTS)"/>
+
+        <CheckBox
+            android:id="@+id/typed_reactions"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="React while typing (accessibility)"/>
 
         <Button
             android:id="@+id/btn_screen"

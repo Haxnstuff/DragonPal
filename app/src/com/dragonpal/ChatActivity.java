@@ -1,16 +1,15 @@
 package com.dragonpal;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.os.Bundle;
 import android.speech.tts.TextToSpeech;
-import android.view.View;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.ListView;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -41,7 +40,7 @@ public class ChatActivity extends Activity {
 
         adapter = new ArrayAdapter<>(this, android.R.layout.simple_list_item_1, lines);
         list.setAdapter(adapter);
-        header.setText(mem.dragonName() + (mem.mood().equals("grumpy") ? " (grumpy)" : ""));
+        updateHeader();
 
         tts = new TextToSpeech(this, s -> {
             if (s == TextToSpeech.SUCCESS) tts.setLanguage(Locale.US);
@@ -55,22 +54,42 @@ public class ChatActivity extends Activity {
             onUserMessage(text);
         });
 
-        // Shared text (e.g. a search query or highlighted passage) -> dragon reacts.
-        if (Intent_.isShare(getIntent())) {
-            String shared = Intent_.sharedText(getIntent());
+        handleShareIntent(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleShareIntent(intent);
+    }
+
+    private void handleShareIntent(Intent intent) {
+        if (Intent_.isShare(intent)) {
+            String shared = Intent_.sharedText(intent);
             if (shared != null && !shared.isEmpty()) onUserMessage(shared);
         }
     }
 
+    private void updateHeader() {
+        header.setText(mem.dragonName() + ("grumpy".equals(mem.mood()) ? " (grumpy)" : ""));
+    }
+
     private void onUserMessage(String text) {
         add("You: " + text);
-        // Mood engine
+        ModelCatalog.Preset p = ModelCatalog.byId(mem.providerId());
+        String base = mem.baseUrl();
+        if (base.isEmpty() || (p.requiresKey && mem.apiKey().isEmpty() && !ModelCatalog.isLocalUrl(base))) {
+            add(mem.dragonName() + ": Configure your provider / API key in Dragon Pal settings first!");
+            return;
+        }
+
         if (DragonPersona.isDragonThreat(text)) {
             mem.setMood("grumpy");
-            header.setText(mem.dragonName() + " (grumpy)");
-        } else if (DragonPersona.isApology(text) && mem.mood().equals("grumpy")) {
+            updateHeader();
+        } else if (DragonPersona.isApology(text) && "grumpy".equals(mem.mood())) {
             mem.setMood("happy");
-            header.setText(mem.dragonName());
+            updateHeader();
         }
         mem.remember("user", text);
 
@@ -82,21 +101,39 @@ public class ChatActivity extends Activity {
 
         add(mem.dragonName() + " is thinking...");
         final int thinkingIdx = lines.size() - 1;
+        List<AiClient.Msg> snapshot = new ArrayList<>(session);
 
-        AiClient.chat(mem, new ArrayList<>(session), null, new AiClient.Callback() {
+        AiClient.chat(mem, snapshot, null, new AiClient.Callback() {
             @Override public void onResult(String t) {
-                lines.set(thinkingIdx, mem.dragonName() + ": " + t);
-                runOnUiThread(() -> adapter.notifyDataSetChanged());
-                speak(t);
-                AiClient.Msg a = new AiClient.Msg();
-                a.role = "assistant";
-                a.content = t;
-                session.add(a);
-                mem.remember("assistant", t);
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    mem.remember("assistant", t);
+                    AiClient.Msg a = new AiClient.Msg();
+                    a.role = "assistant";
+                    a.content = t;
+                    session.add(a);
+                    if (session.size() > 20) session.remove(0);
+                    if (thinkingIdx >= 0 && thinkingIdx < lines.size()) {
+                        lines.set(thinkingIdx, mem.dragonName() + ": " + t);
+                    } else {
+                        lines.add(mem.dragonName() + ": " + t);
+                    }
+                    adapter.notifyDataSetChanged();
+                    speak(t);
+                });
             }
+
             @Override public void onError(String e) {
-                lines.set(thinkingIdx, mem.dragonName() + ": (error: " + e + ")");
-                runOnUiThread(() -> adapter.notifyDataSetChanged());
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    String msg = mem.dragonName() + ": (error: " + e + ")";
+                    if (thinkingIdx >= 0 && thinkingIdx < lines.size()) {
+                        lines.set(thinkingIdx, msg);
+                    } else {
+                        lines.add(msg);
+                    }
+                    adapter.notifyDataSetChanged();
+                });
             }
         });
     }
@@ -108,7 +145,9 @@ public class ChatActivity extends Activity {
     }
 
     private void speak(String text) {
-        if (tts != null) tts.speak(text, TextToSpeech.QUEUE_ADD, null, "dragon");
+        if (tts != null && text != null && !text.isEmpty() && mem.ttsEnabled()) {
+            tts.speak(text, TextToSpeech.QUEUE_ADD, null, "dragon");
+        }
     }
 
     private void hideKeyboard() {
@@ -122,13 +161,12 @@ public class ChatActivity extends Activity {
         if (tts != null) { tts.stop(); tts.shutdown(); }
     }
 
-    /** Indirection so we never import android.content.Intent twice confusingly. */
     private static final class Intent_ {
-        static boolean isShare(android.content.Intent i) {
-            return i != null && android.content.Intent.ACTION_SEND.equals(i.getAction());
+        static boolean isShare(Intent i) {
+            return i != null && Intent.ACTION_SEND.equals(i.getAction());
         }
-        static String sharedText(android.content.Intent i) {
-            return i == null ? null : i.getStringExtra(android.content.Intent.EXTRA_TEXT);
+        static String sharedText(Intent i) {
+            return i == null ? null : i.getStringExtra(Intent.EXTRA_TEXT);
         }
     }
 }
