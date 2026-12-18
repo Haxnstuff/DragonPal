@@ -34,7 +34,7 @@ aapt2 link -o "$BUILD/resources.apk" \
   "$BUILD/res.zip"
 
 echo "== javac =="
-find "$APP/src" "$BUILD/gen" -name '*.java' > "$BUILD/sources.txt"
+find "$APP/src" "$BUILD/gen" -name '*.java' -print | sed 's/\\/\\\\/g; s/"/\\"/g; s/.*/"&"/' > "$BUILD/sources.txt"
 javac --release 8 -encoding UTF-8 -Xlint:-options \
   -classpath "$AJ" \
   -d "$BUILD/obj" @"$BUILD/sources.txt"
@@ -43,7 +43,9 @@ echo "== strip MethodParameters (javac21/d8 bug) =="
 python3 "$ROOT/strip_mp.py" "$BUILD/obj"
 
 echo "== d8 (dex) =="
-d8 --release --lib "$AJ" --min-api 26 --output "$BUILD/dex" $(find "$BUILD/obj" -name '*.class')
+CLASS_FILES=()
+while IFS= read -r -d '' f; do CLASS_FILES+=("$f"); done < <(find "$BUILD/obj" -name '*.class' -print0)
+d8 --release --lib "$AJ" --min-api 26 --output "$BUILD/dex" "${CLASS_FILES[@]}"
 
 echo "== package =="
 cp "$BUILD/resources.apk" "$BUILD/unsigned.apk"

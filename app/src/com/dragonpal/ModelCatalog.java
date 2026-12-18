@@ -74,29 +74,27 @@ public final class ModelCatalog {
                 "z-ai/glm-5.3:free"),
         new Preset(
                 "groq",
-                "Groq (Free Open-Weight)",
+                "Groq (Free Tier Open-Weight)",
                 PROTOCOL_OPENAI,
                 "https://api.groq.com/openai/v1",
-                "llama-3.3-70b-versatile",
+                "openai/gpt-oss-120b",
                 "",
                 true,
                 false,
-                "Fast free-tier open-weight models (Groq API key). Use a vision provider below for screen viewing.",
-                "llama-3.3-70b-versatile",
-                "llama-3.1-8b-instant",
+                "Fast free-tier open-weight models (Groq API key). Tap Refresh for current models; use a vision provider below for screen viewing.",
                 "openai/gpt-oss-120b",
                 "openai/gpt-oss-20b",
                 "qwen/qwen3.8-27b"),
         new Preset(
                 "huggingface",
-                "Hugging Face (Free Open-Weight)",
+                "Hugging Face (Inference Router)",
                 PROTOCOL_OPENAI,
                 "https://router.huggingface.co/v1",
                 "google/gemma-4-31B-it",
                 "google/gemma-4-31B-it",
                 true,
                 false,
-                "Free Hugging Face token (hf_...) via HF Inference Router for open-weight models.",
+                "Hugging Face token (hf_...) via HF Inference Router (includes free monthly credits; usage beyond free credits may bill).",
                 "google/gemma-4-31B-it",
                 "google/gemma-4-26B-A4B-it",
                 "Qwen/Qwen4-35B-A3B",
@@ -189,37 +187,38 @@ public final class ModelCatalog {
                 "codex",
                 false,
                 false,
-                "Connect to DragonPal Desktop's Subscription Bridge (http://<PC-IP>:8765/v1) or Termux bridge using your OpenAI subscription.",
+                "Uses your ChatGPT Plus/Pro subscription via Termux or LAN bridge (python termux_bridge.py) after codex login.",
                 "codex",
                 "codex/gpt-6.2-sol",
                 "codex/gpt-6.1-terra",
                 "codex/gpt-6-luna"),
         new Preset(
                 "claude_sub",
-                "Claude Subscription (Bridge / Token)",
+                "Claude Subscription (Bridge / Termux)",
                 PROTOCOL_OPENAI,
                 "http://127.0.0.1:8765/v1",
-                "claude",
-                "claude",
-                false,
-                false,
-                "Connect to DragonPal Desktop's Subscription Bridge (http://<PC-IP>:8765/v1), Termux bridge, or set Base URL to https://api.anthropic.com/v1 with a Claude setup token.",
-                "claude",
-                "claude/sonnet",
                 "claude/haiku",
+                "claude/haiku",
+                false,
+                false,
+                "Uses your Claude Pro/Max subscription via Termux or LAN bridge (python3 termux_bridge.py) after claude auth login.",
+                "claude/haiku",
+                "claude/sonnet",
                 "claude/opus",
+                "claude",
+                "claude-haiku-5-5",
                 "claude-sonnet-5-5",
-                "claude-haiku-5-5"),
+                "claude-opus-5-5"),
         new Preset(
                 "ollama",
                 "Ollama (Local)",
                 PROTOCOL_OPENAI,
-                "http://localhost:11434/v1",
+                "http://127.0.0.1:11434/v1",
                 "llama3.2",
                 "llama3.2-vision",
                 false,
                 false,
-                "Runs locally via Ollama on device/Termux or LAN (no API key). Tap Refresh models to list pulled models.",
+                "Runs locally via Ollama on Android/Termux (127.0.0.1:11434) or LAN IP (no API key). Tap Refresh models to list pulled models.",
                 "llama3.2",
                 "gemma4",
                 "qwen3",
@@ -231,25 +230,25 @@ public final class ModelCatalog {
                 "llava"),
         new Preset(
                 "lmstudio",
-                "LM Studio (Local)",
+                "LM Studio / PocketPal (Local)",
                 PROTOCOL_OPENAI,
-                "http://localhost:1234/v1",
+                "http://127.0.0.1:1234/v1",
                 "local-model",
                 "",
                 false,
                 false,
-                "Runs locally via LM Studio server on PC/LAN (port 1234, no API key). Tap Refresh models to load models.",
+                "Runs locally via PocketPal or LM Studio server on LAN/localhost port 1234 (no API key). Tap Refresh models to load models.",
                 "local-model"),
         new Preset(
                 "local_openai",
-                "Local Server (llama.cpp / vLLM)",
+                "Local Server (Termux llama.cpp / vLLM)",
                 PROTOCOL_OPENAI,
-                "http://localhost:8080/v1",
+                "http://127.0.0.1:8080/v1",
                 "local-model",
                 "",
                 false,
                 false,
-                "Any local or LAN OpenAI-compatible server (llama.cpp, vLLM, Termux, PocketPal, LocalAI).",
+                "Any local or LAN OpenAI-compatible server on Android/Termux or LAN (llama-server, vLLM, PocketPal, LocalAI).",
                 "local-model"),
         new Preset(
                 "deepseek",
@@ -271,11 +270,13 @@ public final class ModelCatalog {
                 PROTOCOL_OPENAI,
                 "https://api.together.xyz/v1",
                 "meta-llama/Llama-3.3-70B-Instruct-Turbo",
-                "Qwen/Qwen2.5-VL-72B-Instruct",
+                "Qwen/Qwen3.5-9B",
                 true,
                 false,
                 "Together AI hosted open-weight models.",
                 "meta-llama/Llama-3.3-70B-Instruct-Turbo",
+                "Qwen/Qwen3.5-9B",
+                "moonshotai/Kimi-K3.1-Pro",
                 "openai/gpt-oss-120b",
                 "Qwen/Qwen3.8-27B",
                 "deepseek-ai/DeepSeek-V4.1-Flash"),
@@ -317,6 +318,7 @@ public final class ModelCatalog {
         "anthropic/claude-sonnet-5.5",
         "google/gemini-3.8-flash",
         "deepseek-flash",
+        "Qwen/Qwen3.5-9B",
         "llama3.2-vision",
         "qwen2.5vl",
         "llava"
@@ -409,11 +411,30 @@ public final class ModelCatalog {
         }
     }
 
+    private static String extractHost(String rawUrl) {
+        if (rawUrl == null || rawUrl.trim().isEmpty()) return "";
+        String u = rawUrl.trim();
+        if (!u.contains("://")) u = "http://" + u;
+        try {
+            URI uri = URI.create(u);
+            String host = uri.getHost();
+            return host == null ? "" : host.toLowerCase(Locale.US);
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    public static boolean isAnthropicHost(String rawUrl) {
+        String host = extractHost(rawUrl);
+        return "anthropic.com".equals(host) || host.endsWith(".anthropic.com");
+    }
+
     public static String protocolFor(String providerId, String baseUrl) {
-        String u = baseUrl == null ? "" : baseUrl.toLowerCase(Locale.US);
-        if (u.contains("anthropic.com")) return PROTOCOL_ANTHROPIC;
         Preset p = BY_ID.get(providerId);
         if (p != null && !"custom".equals(p.id)) return p.protocol;
+        if (isAnthropicHost(baseUrl)) {
+            return PROTOCOL_ANTHROPIC;
+        }
         return PROTOCOL_OPENAI;
     }
 
@@ -508,8 +529,8 @@ public final class ModelCatalog {
     public static boolean isFreeModel(String modelId, String providerId) {
         String m = modelId == null ? "" : modelId.trim();
         if ("openrouter/free".equals(m) || m.endsWith(":free")) return true;
-        if (("ollama".equals(providerId) || "lmstudio".equals(providerId) || "local_openai".equals(providerId)
-                || "groq".equals(providerId) || "huggingface".equals(providerId)) && !isPaid(m)) {
+        if (("ollama".equals(providerId) || "lmstudio".equals(providerId) || "local_openai".equals(providerId))
+                && !isPaid(m)) {
             return true;
         }
         return false;

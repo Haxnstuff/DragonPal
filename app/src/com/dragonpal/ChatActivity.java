@@ -54,7 +54,9 @@ public class ChatActivity extends Activity {
             onUserMessage(text);
         });
 
-        handleShareIntent(getIntent());
+        if (b == null) {
+            handleShareIntent(getIntent());
+        }
     }
 
     @Override
@@ -67,7 +69,13 @@ public class ChatActivity extends Activity {
     private void handleShareIntent(Intent intent) {
         if (Intent_.isShare(intent)) {
             String shared = Intent_.sharedText(intent);
-            if (shared != null && !shared.isEmpty()) onUserMessage(shared);
+            intent.removeExtra(Intent.EXTRA_TEXT);
+            intent.setAction(Intent.ACTION_MAIN);
+            setIntent(intent);
+            if (shared != null) {
+                String trimmed = shared.trim();
+                if (!trimmed.isEmpty()) onUserMessage(trimmed);
+            }
         }
     }
 
@@ -166,7 +174,9 @@ public class ChatActivity extends Activity {
             return i != null && Intent.ACTION_SEND.equals(i.getAction());
         }
         static String sharedText(Intent i) {
-            return i == null ? null : i.getStringExtra(Intent.EXTRA_TEXT);
+            if (i == null) return null;
+            CharSequence cs = i.getCharSequenceExtra(Intent.EXTRA_TEXT);
+            return cs != null ? cs.toString() : i.getStringExtra(Intent.EXTRA_TEXT);
         }
     }
 }

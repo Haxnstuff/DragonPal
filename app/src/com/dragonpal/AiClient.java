@@ -35,6 +35,14 @@ public class AiClient {
         public String imageMediaType = "image/png";
     }
 
+    public static String validateProviderModel(String providerId, String model) {
+        String m = model == null ? "" : model.trim();
+        if ("openrouter_free".equals(providerId) && !ModelCatalog.isFreeModel(m, "openrouter_free")) {
+            return "OpenRouter Free only allows openrouter/free or :free models. Switch to OpenRouter (API Key) to use paid models.";
+        }
+        return null;
+    }
+
     public static void chat(MemoryStore mem, List<Msg> msgs, String modelOverride, Callback cb) {
         new Thread(() -> {
             try {
@@ -43,8 +51,13 @@ public class AiClient {
                 String key = mem.apiKey();
                 String proto = ModelCatalog.protocolFor(pid, base);
                 String model = pick(mem, modelOverride);
+                String modelErr = validateProviderModel(pid, model);
+                if (modelErr != null) {
+                    cb.onError(modelErr);
+                    return;
+                }
                 String sys = DragonPersona.systemPrompt(mem);
-                sendChat(proto, base, key, model, sys, msgs, mem.maxTokens(), 0.8, false, cb);
+                sendChat(pid, proto, base, key, model, sys, msgs, mem.maxTokens(), 0.8, false, cb);
             } catch (Exception e) {
                 cb.onError(errMsg(e));
             }
@@ -57,13 +70,19 @@ public class AiClient {
                 String pid = mem.providerId();
                 String base = mem.baseUrl();
                 String key = mem.apiKey();
+                String model = mem.model();
                 String proto = ModelCatalog.protocolFor(pid, base);
+                String modelErr = validateProviderModel(pid, model);
+                if (modelErr != null) {
+                    cb.onError(modelErr);
+                    return;
+                }
                 List<Msg> msgs = new ArrayList<>();
                 Msg u = new Msg();
                 u.role = "user";
                 u.content = "ping";
                 msgs.add(u);
-                sendChat(proto, base, key, mem.model(), "", msgs, 64, null, true, cb);
+                sendChat(pid, proto, base, key, model, "", msgs, 64, null, true, cb);
             } catch (Exception e) {
                 cb.onError(errMsg(e));
             }
@@ -76,7 +95,13 @@ public class AiClient {
                 String vpid = mem.effectiveVisionProviderId();
                 String vbase = mem.effectiveVisionBaseUrl();
                 String vkey = mem.effectiveVisionApiKey();
+                String model = mem.visionModel();
                 String vproto = ModelCatalog.protocolFor(vpid, vbase);
+                String modelErr = validateProviderModel(vpid, model);
+                if (modelErr != null) {
+                    cb.onError(modelErr);
+                    return;
+                }
                 List<Msg> msgs = new ArrayList<>();
                 Msg m = new Msg();
                 m.role = "user";
@@ -84,7 +109,7 @@ public class AiClient {
                 m.imageBase64 = pngBase64;
                 m.imageMediaType = "image/png";
                 msgs.add(m);
-                sendChat(vproto, vbase, vkey, mem.visionModel(), DragonPersona.systemPrompt(mem), msgs, 300, 0.7, false, cb);
+                sendChat(vpid, vproto, vbase, vkey, model, DragonPersona.systemPrompt(mem), msgs, 300, 0.7, false, cb);
             } catch (Exception e) {
                 cb.onError(errMsg(e));
             }
@@ -212,6 +237,7 @@ public class AiClient {
     }
 
     private static void sendChat(
+            String providerId,
             String protocol,
             String baseUrl,
             String apiKey,
@@ -226,10 +252,11 @@ public class AiClient {
             postAnthropic(baseUrl, apiKey, model, systemPrompt, msgs, maxTokens, temperature, cb);
             return;
         }
-        postOpenAi(baseUrl, apiKey, model, systemPrompt, msgs, maxTokens, temperature, allowEmpty, cb);
+        postOpenAi(providerId, baseUrl, apiKey, model, systemPrompt, msgs, maxTokens, temperature, allowEmpty, cb);
     }
 
     private static void postOpenAi(
+            String providerId,
             String base,
             String key,
             String model,
@@ -264,7 +291,11 @@ public class AiClient {
 
         String url = chatUrl(base);
         String[][] headers = openAiHeaders(base, key);
-        HttpResult res = httpRequest("POST", url, headers, body.toString(), 90000);
+        boolean isBridgeOrLocal = "openai_sub".equals(providerId)
+                || "claude_sub".equals(providerId)
+                || ModelCatalog.isLocalUrl(base);
+        int readTimeout = isBridgeOrLocal ? 120000 : 90000;
+        HttpResult res = httpRequest("POST", url, headers, body.toString(), readTimeout);
         if (res.code == 400) {
             String low = res.body.toLowerCase(Locale.US);
             if ((low.contains("max_completion_tokens") || low.contains("max_tokens") || low.contains("temperature"))
@@ -275,7 +306,7 @@ public class AiClient {
                     body.put("max_completion_tokens", mt);
                 }
                 body.remove("temperature");
-                res = httpRequest("POST", url, headers, body.toString(), 90000);
+                res = httpRequest("POST", url, headers, body.toString(), readTimeout);
             }
         }
         if (res.code >= 400) {
@@ -300,9 +331,6 @@ public class AiClient {
         body.put("max_tokens", maxTokens);
         if (systemPrompt != null && !systemPrompt.isEmpty()) {
             body.put("system", systemPrompt);
-        }
-        if (temperature != null) {
-            body.put("temperature", temperature.doubleValue());
         }
         body.put("messages", normalizeAnthropicMessages(msgs));
 
@@ -533,12 +561,7 @@ public class AiClient {
         h.add(new String[]{"User-Agent", USER_AGENT});
         h.add(new String[]{"anthropic-version", "2023-06-01"});
         if (key != null && !key.isEmpty()) {
-            if (key.startsWith("sk-ant-oat")) {
-                h.add(new String[]{"Authorization", "Bearer " + key});
-                h.add(new String[]{"anthropic-beta", "oauth-2025-04-20"});
-            } else {
-                h.add(new String[]{"x-api-key", key});
-            }
+            h.add(new String[]{"x-api-key", key});
         }
         return h.toArray(new String[0][]);
     }

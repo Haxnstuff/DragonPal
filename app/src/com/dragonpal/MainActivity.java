@@ -8,7 +8,9 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
+import android.text.Editable;
 import android.text.InputType;
+import android.text.TextWatcher;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.AdapterView;
@@ -35,11 +37,14 @@ public class MainActivity extends Activity {
     private Spinner provider, visionprovider;
     private CheckBox showKey, roaming, ttsEnabled, typedReactions;
     private TextView providerHint, status;
-    private Button btnStart;
+    private Button btnStart, btnScreen;
 
     private String currentProviderId = "openrouter_free";
     private boolean providerSpinnerReady = false;
     private boolean visionSpinnerReady = false;
+    private boolean captureStarting = false;
+    private boolean updatingVisionFields = false;
+    private int refreshSeq = 0;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -63,21 +68,46 @@ public class MainActivity extends Activity {
         typedReactions = findViewById(R.id.typed_reactions);
         status = findViewById(R.id.status);
         btnStart = findViewById(R.id.btn_start);
+        btnScreen = findViewById(R.id.btn_screen);
 
         currentProviderId = mem.providerId();
 
-        name.setText(mem.dragonName());
-        baseurl.setText(mem.baseUrl());
-        model.setText(mem.model(), false);
-        visionmodel.setText(mem.visionModel(), false);
-        visionbaseurl.setText(mem.visionBaseUrl(), false);
-        visionkey.setText(mem.visionApiKey());
+        updatingVisionFields = true;
+        try {
+            name.setText(mem.dragonName());
+            baseurl.setText(mem.baseUrl());
+            model.setText(mem.model(), false);
+            visionmodel.setText(mem.visionModel(), false);
+            visionbaseurl.setText(mem.visionBaseUrl(), false);
+            visionkey.setText(mem.visionApiKey());
+        } finally {
+            updatingVisionFields = false;
+        }
         roaming.setChecked(mem.roaming());
         ttsEnabled.setChecked(mem.ttsEnabled());
         typedReactions.setChecked(mem.typedReactionsEnabled());
 
         setupModelDropdowns();
         setupVisionProvider();
+
+        baseurl.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            @Override public void afterTextChanged(Editable s) {
+                if (updatingVisionFields) return;
+                int vpos = visionprovider.getSelectedItemPosition();
+                boolean followsChat = (vpos == 0)
+                        || (vpos > 0 && "custom".equals(ModelCatalog.preset(vpos - 1).id));
+                if (followsChat && visionbaseurl.getText().toString().trim().isEmpty()) {
+                    if (!visionkey.getText().toString().isEmpty()) {
+                        visionkey.setText("");
+                    }
+                    if (!mem.visionApiKey().isEmpty()) {
+                        mem.setVisionApiKey("");
+                    }
+                }
+            }
+        });
 
         int idx = ModelCatalog.indexOfId(currentProviderId);
         ArrayAdapter<String> adapter = new ArrayAdapter<>(this,
@@ -122,11 +152,11 @@ public class MainActivity extends Activity {
 
         findViewById(R.id.btn_refresh_models).setOnClickListener(v -> refreshModels());
         findViewById(R.id.btn_test).setOnClickListener(v -> testConnection());
-        findViewById(R.id.btn_save).setOnClickListener(v -> save());
+        findViewById(R.id.btn_save).setOnClickListener(v -> save(true));
         btnStart.setOnClickListener(v -> toggleDragon());
         findViewById(R.id.btn_chat).setOnClickListener(v -> openChat());
         findViewById(R.id.btn_access).setOnClickListener(v -> openAccessibility());
-        findViewById(R.id.btn_screen).setOnClickListener(v -> requestCapture());
+        btnScreen.setOnClickListener(v -> toggleCapture());
         findViewById(R.id.btn_reset).setOnClickListener(v -> {
             mem.resetMemory();
             Toast.makeText(this, "Memory reset. Dragon forgot everything.", Toast.LENGTH_SHORT).show();
@@ -135,7 +165,7 @@ public class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 33) {
             requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 100);
         }
-        updateStartButton();
+        updateButtons();
         refreshStatus();
     }
 
@@ -175,23 +205,47 @@ public class MainActivity extends Activity {
 
         visionbaseurl.setThreshold(1);
         visionbaseurl.setOnClickListener(v -> visionbaseurl.showDropDown());
+        visionbaseurl.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            @Override public void afterTextChanged(Editable s) {
+                if (updatingVisionFields) return;
+                if (!visionkey.getText().toString().isEmpty()) {
+                    visionkey.setText("");
+                }
+                if (!mem.visionApiKey().isEmpty()) {
+                    mem.setVisionApiKey("");
+                }
+            }
+        });
         visionbaseurl.setAdapter(new ArrayAdapter<>(this,
                 android.R.layout.simple_dropdown_item_1line, ModelCatalog.BASE_URLS));
     }
 
     private void applyVisionProvider(int pos) {
-        if (pos == 0) {
-            visionbaseurl.setText("", false);
-            ModelCatalog.Preset cp = ModelCatalog.byId(currentProviderId);
-            visionmodel.setText(cp.defaultVision, false);
-            visionmodel.setAdapter(new ModelTagAdapter(this, Arrays.asList(ModelCatalog.VISION_MODELS), currentProviderId));
-            return;
-        }
-        ModelCatalog.Preset vp = ModelCatalog.preset(pos - 1);
-        if (!"custom".equals(vp.id)) {
-            visionbaseurl.setText(vp.baseUrl, false);
-            visionmodel.setText(vp.defaultVision, false);
-            visionmodel.setAdapter(new ModelTagAdapter(this, Arrays.asList(ModelCatalog.VISION_MODELS), vp.id));
+        refreshSeq++;
+        updatingVisionFields = true;
+        try {
+            visionkey.setText("");
+            mem.setVisionApiKey("");
+            if (pos == 0) {
+                visionbaseurl.setText("", false);
+                ModelCatalog.Preset cp = ModelCatalog.byId(currentProviderId);
+                visionmodel.setText(cp.defaultVision, false);
+                visionmodel.setAdapter(new ModelTagAdapter(this, Arrays.asList(ModelCatalog.VISION_MODELS), currentProviderId));
+                return;
+            }
+            ModelCatalog.Preset vp = ModelCatalog.preset(pos - 1);
+            if (!"custom".equals(vp.id)) {
+                visionbaseurl.setText(vp.baseUrl, false);
+                visionmodel.setText(vp.defaultVision, false);
+                visionmodel.setAdapter(new ModelTagAdapter(this, Arrays.asList(ModelCatalog.VISION_MODELS), vp.id));
+            } else {
+                visionbaseurl.setText("", false);
+                visionmodel.setAdapter(new ModelTagAdapter(this, Arrays.asList(ModelCatalog.VISION_MODELS), vp.id));
+            }
+        } finally {
+            updatingVisionFields = false;
         }
     }
 
@@ -233,6 +287,7 @@ public class MainActivity extends Activity {
     }
 
     private void onProviderChanged(int position) {
+        refreshSeq++;
         mem.setApiKeyForId(currentProviderId, apikey.getText().toString().trim());
         ModelCatalog.Preset p = ModelCatalog.preset(position);
         currentProviderId = p.id;
@@ -243,6 +298,8 @@ public class MainActivity extends Activity {
 
         if (visionprovider.getSelectedItemPosition() == 0) {
             visionmodel.setAdapter(new ModelTagAdapter(this, Arrays.asList(ModelCatalog.VISION_MODELS), p.id));
+            visionkey.setText("");
+            mem.setVisionApiKey("");
         }
         if (!"custom".equals(p.id)) {
             baseurl.setText(p.baseUrl);
@@ -250,10 +307,15 @@ public class MainActivity extends Activity {
             model.setText(p.defaultChat, false);
             mem.setModel(p.defaultChat);
             if (visionprovider.getSelectedItemPosition() == 0) {
-                visionbaseurl.setText("", false);
-                visionmodel.setText(p.defaultVision, false);
-                mem.setVisionBaseUrl("");
-                mem.setVisionModel(p.defaultVision);
+                updatingVisionFields = true;
+                try {
+                    visionbaseurl.setText("", false);
+                    visionmodel.setText(p.defaultVision, false);
+                    mem.setVisionBaseUrl("");
+                    mem.setVisionModel(p.defaultVision);
+                } finally {
+                    updatingVisionFields = false;
+                }
             }
         }
         refreshStatus();
@@ -269,7 +331,10 @@ public class MainActivity extends Activity {
         return null;
     }
 
-    private void save() {
+    private void save(boolean showToast) {
+        String oldOrigin = mem.effectiveVisionOrigin();
+        String oldVKey = mem.visionApiKey();
+
         int idx = provider.getSelectedItemPosition();
         ModelCatalog.Preset p = ModelCatalog.preset(idx);
         currentProviderId = p.id;
@@ -284,7 +349,14 @@ public class MainActivity extends Activity {
         mem.setVisionProviderId(vpid);
         mem.setVisionModel(visionmodel.getText().toString().trim());
         mem.setVisionBaseUrl(visionbaseurl.getText().toString().trim());
-        mem.setVisionApiKey(visionkey.getText().toString().trim());
+
+        String newOrigin = mem.effectiveVisionOrigin();
+        String vkey = visionkey.getText().toString().trim();
+        if (!vkey.isEmpty() && vkey.equals(oldVKey) && !oldOrigin.isEmpty() && !oldOrigin.equals(newOrigin)) {
+            vkey = "";
+            visionkey.setText("");
+        }
+        mem.setVisionApiKey(vkey);
 
         boolean roamOn = roaming.isChecked();
         mem.setRoaming(roamOn);
@@ -297,11 +369,14 @@ public class MainActivity extends Activity {
             i.putExtra("roaming", roamOn);
             startService(i);
         }
-        Toast.makeText(this, "Saved", Toast.LENGTH_SHORT).show();
+        if (showToast) {
+            Toast.makeText(this, "Saved", Toast.LENGTH_SHORT).show();
+        }
     }
 
     private void refreshModels() {
-        save();
+        save(false);
+        final int seq = ++refreshSeq;
         String pid = mem.providerId();
         String base = mem.baseUrl();
         String key = mem.apiKey();
@@ -309,6 +384,8 @@ public class MainActivity extends Activity {
         AiClient.fetchModels(pid, base, key, new AiClient.ModelsCallback() {
             @Override public void onResult(List<String> chatModels, List<String> visionModels) {
                 runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed() || seq != refreshSeq) return;
+                    if (!pid.equals(currentProviderId) || !base.equals(baseurl.getText().toString().trim())) return;
                     model.setAdapter(new ModelTagAdapter(MainActivity.this, chatModels, pid));
                     if (!chatModels.isEmpty() && model.getText().toString().trim().isEmpty()) {
                         model.setText(chatModels.get(0), false);
@@ -321,13 +398,17 @@ public class MainActivity extends Activity {
             }
 
             @Override public void onError(String err) {
-                runOnUiThread(() -> status.setText("Model refresh failed: " + err));
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed() || seq != refreshSeq) return;
+                    if (!pid.equals(currentProviderId) || !base.equals(baseurl.getText().toString().trim())) return;
+                    status.setText("Model refresh failed: " + err);
+                });
             }
         });
     }
 
     private void testConnection() {
-        save();
+        save(false);
         String err = checkProviderReady();
         if (err != null) {
             status.setText(err);
@@ -336,10 +417,16 @@ public class MainActivity extends Activity {
         status.setText("Testing connection...");
         AiClient.test(mem, new AiClient.Callback() {
             @Override public void onResult(String t) {
-                runOnUiThread(() -> status.setText("Connected. Model: " + mem.model()));
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    status.setText("Connected. Model: " + mem.model());
+                });
             }
             @Override public void onError(String e) {
-                runOnUiThread(() -> status.setText("Connection failed: " + e));
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    status.setText("Connection failed: " + e);
+                });
             }
         });
     }
@@ -357,7 +444,7 @@ public class MainActivity extends Activity {
     }
 
     private void startDragon() {
-        save();
+        save(false);
         String err = checkProviderReady();
         if (err != null) {
             status.setText(err);
@@ -382,13 +469,22 @@ public class MainActivity extends Activity {
             btnStart.setText("Stop dragon overlay");
             status.setText("Dragon is roaming. Tap it to chat.");
             Toast.makeText(this, "Dragon released!", Toast.LENGTH_SHORT).show();
+            btnStart.postDelayed(() -> {
+                if (!isFinishing() && !isDestroyed()) {
+                    updateButtons();
+                    refreshStatus();
+                }
+            }, 600);
         } catch (Exception e) {
             status.setText("Couldn't start dragon: " + e.getMessage());
+            updateButtons();
         }
     }
 
-    private void updateStartButton() {
+    private void updateButtons() {
         btnStart.setText(DragonOverlayService.isRunning ? "Stop dragon overlay" : "Start dragon overlay");
+        btnScreen.setText((ScreenCaptureService.hasProjection || captureStarting)
+                ? "Stop screen viewing" : "Enable screen viewing");
     }
 
     private void openChat() {
@@ -400,6 +496,22 @@ public class MainActivity extends Activity {
         Toast.makeText(this, "Enable \"Dragon Pal\" in Accessibility.", Toast.LENGTH_LONG).show();
     }
 
+    private void toggleCapture() {
+        if (ScreenCaptureService.hasProjection || captureStarting) {
+            captureStarting = false;
+            Intent i = new Intent(this, ScreenCaptureService.class);
+            i.setAction(ScreenCaptureService.ACTION_STOP);
+            startService(i);
+            btnScreen.setText("Enable screen viewing");
+            status.setText("Screen viewing stopped.");
+            btnScreen.postDelayed(() -> {
+                if (!isFinishing() && !isDestroyed()) updateButtons();
+            }, 300);
+            return;
+        }
+        requestCapture();
+    }
+
     private void requestCapture() {
         MediaProjectionManager mpm = (MediaProjectionManager) getSystemService(MEDIA_PROJECTION_SERVICE);
         startActivityForResult(mpm.createScreenCaptureIntent(), REQ_CAPTURE);
@@ -409,9 +521,14 @@ public class MainActivity extends Activity {
     protected void onActivityResult(int req, int result, Intent data) {
         super.onActivityResult(req, result, data);
         if (req == REQ_OVERLAY) {
-            if (Settings.canDrawOverlays(this)) launchOverlay();
-            else status.setText("Overlay permission denied.");
+            if (Settings.canDrawOverlays(this)) {
+                launchOverlay();
+            } else {
+                status.setText("Overlay permission denied.");
+                updateButtons();
+            }
         } else if (req == REQ_CAPTURE && result == RESULT_OK && data != null) {
+            captureStarting = true;
             Intent i = new Intent(this, ScreenCaptureService.class);
             i.setAction(ScreenCaptureService.ACTION_START);
             i.putExtra("code", result);
@@ -421,7 +538,16 @@ public class MainActivity extends Activity {
             } else {
                 startService(i);
             }
+            btnScreen.setText("Stop screen viewing");
             status.setText("Screen viewing enabled. Use the eye button on the dragon.");
+            btnScreen.postDelayed(() -> {
+                captureStarting = false;
+                if (!isFinishing() && !isDestroyed()) updateButtons();
+            }, 600);
+        } else if (req == REQ_CAPTURE) {
+            captureStarting = false;
+            updateButtons();
+            status.setText("Screen capture permission denied.");
         }
     }
 
@@ -445,7 +571,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        updateStartButton();
+        updateButtons();
         refreshStatus();
     }
 }

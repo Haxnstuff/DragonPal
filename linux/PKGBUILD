@@ -1,13 +1,13 @@
 # Maintainer: Haxnstuff <jlukasgammon@gmail.com>
 pkgname=dragonpal
-pkgver=2.0.0
+pkgver=1.0.0
 pkgrel=1
 pkgdesc="A little AI dragon that lives on your screen"
 arch=('any')
 url="https://github.com/Haxnstuff/DragonPal"
 license=('custom')
 depends=('python' 'tk')
-optdepends=('python-pillow: screen viewing' 'python-mss: screen viewing' 'espeak: text to speech')
+optdepends=('python-pillow: screen viewing' 'espeak: text to speech')
 source=("dragonpal-${pkgver}.tar.gz")
 sha256sums=('SKIP')
 

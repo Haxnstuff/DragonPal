@@ -1,9 +1,7 @@
-"""The dragon's personality: system prompt, mood engine, and secret filter.
+"""The dragon's personality: system prompt + grumpy/protective mood engine.
 
 Pure logic with no GUI or network dependencies, so it is testable anywhere.
 """
-
-import re
 
 GRUMPY_QUIPS = [
     "Hey!! What's that for?!",
@@ -12,15 +10,6 @@ GRUMPY_QUIPS = [
     "WOW. Real nice. My own human wants me gone.",
     "Hmph. Bet you'd never say that to my face.",
     "I hope that's for a GAME, human.",
-]
-
-_SECRET_PATTERNS = [
-    re.compile(r"(?:^|[\s=:\"'])(?:sk-[A-Za-z0-9_\-]{16,}|sk-ant-[A-Za-z0-9_\-]{16,})"),
-    re.compile(r"(?:^|[\s=:\"'])(?:AIza[0-9A-Za-z_\-]{25,}|gsk_[A-Za-z0-9]{20,}|hf_[A-Za-z0-9]{20,})"),
-    re.compile(r"(?:^|[\s=:\"'])(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|xox[baprs]-[A-Za-z0-9\-]{16,})"),
-    re.compile(r"Bearer\s+[A-Za-z0-9\-._~+/]+=*", re.IGNORECASE),
-    re.compile(r"eyJ[A-Za-z0-9_\-]{10,}\.eyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}"),
-    re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----"),
 ]
 
 
@@ -75,27 +64,3 @@ def is_apology(text):
         "i'd never", "forgive",
     ]
     return any(a in t for a in ap)
-
-
-def looks_like_secret(text):
-    """Return True if text appears to contain an API key, auth token, or password."""
-    if not text:
-        return False
-    s = text.strip()
-    if not s:
-        return False
-    for pat in _SECRET_PATTERNS:
-        if pat.search(s):
-            return True
-    # Single unbroken token >= 32 chars with mixed character classes (not a URL)
-    if " " not in s and "\n" not in s and "\t" not in s and len(s) >= 32:
-        if not s.startswith(("http://", "https://", "file://", "/", "\\")):
-            classes = sum([
-                any(c.islower() for c in s),
-                any(c.isupper() for c in s),
-                any(c.isdigit() for c in s),
-                any(c in "_-+=/.:" for c in s),
-            ])
-            if classes >= 3:
-                return True
-    return False

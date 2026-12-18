@@ -128,7 +128,8 @@ def main():
     sources_txt = os.path.join(BUILD, "sources.txt")
     with open(sources_txt, "w", encoding="utf-8") as f:
         for s in sources:
-            f.write(s + "\n")
+            escaped = s.replace("\\", "\\\\").replace('"', '\\"')
+            f.write('"' + escaped + '"\n')
 
     run_cmd([
         javac, "--release", "8", "-encoding", "UTF-8", "-Xlint:-options",

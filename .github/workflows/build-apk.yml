@@ -45,6 +45,7 @@ jobs:
             -d build/test_obj \
             app/src/com/dragonpal/ModelCatalog.java \
             app/src/com/dragonpal/DragonPersona.java \
+            app/src/com/dragonpal/AiClient.java \
             app/src/com/dragonpal/MemoryStore.java \
             app/tests/LogicTest.java
           java -cp "build/test_obj:$ANDROID_HOME/platforms/android-34/android.jar" LogicTest

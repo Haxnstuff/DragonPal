@@ -55,12 +55,13 @@ public class DragonOverlayService extends Service implements DragonBus.Listener 
         super.onCreate();
         wm = (WindowManager) getSystemService(WINDOW_SERVICE);
         DragonBus.set(this);
-        boolean fgOk = false;
         try {
             startInForeground();
-            fgOk = true;
         } catch (Exception e) {
+            isRunning = false;
             record(e);
+            stopSelf();
+            return;
         }
         try {
             initTts();
@@ -69,7 +70,7 @@ public class DragonOverlayService extends Service implements DragonBus.Listener 
             roamingEnabled = new MemoryStore(this).roaming();
             if (roamingEnabled) startRoaming();
             isRunning = true;
-            if (fgOk) new MemoryStore(this).clearLastError();
+            new MemoryStore(this).clearLastError();
         } catch (Exception e) {
             isRunning = false;
             record(e);

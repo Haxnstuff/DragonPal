@@ -1,4 +1,6 @@
+import com.dragonpal.AiClient;
 import com.dragonpal.DragonPersona;
+import com.dragonpal.MemoryStore;
 import com.dragonpal.ModelCatalog;
 
 import java.util.List;
@@ -62,7 +64,8 @@ public class LogicTest {
         check(ModelCatalog.isFreeModel("openrouter/free", "openrouter"), "openrouter/free is free");
         check(ModelCatalog.isFreeModel("google/gemma-4-31b-it:free", "openrouter_free"), ":free is free");
         check(ModelCatalog.isFreeModel("llama3.2", "ollama"), "ollama is free");
-        check(ModelCatalog.isFreeModel("openai/gpt-oss-20b", "groq"), "groq gpt-oss is free");
+        check(!ModelCatalog.isFreeModel("openai/gpt-oss-20b", "groq"), "groq not badged guaranteed FREE");
+        check(!ModelCatalog.isFreeModel("google/gemma-4-31B-it", "huggingface"), "huggingface not badged guaranteed FREE");
         check(!ModelCatalog.isFreeModel("gpt-6-luna", "openai"), "gpt-6-luna not free");
         check(ModelCatalog.isPaid("gpt-6-luna"), "gpt-6-luna paid");
         check(ModelCatalog.isPaid("claude-sonnet-5-5"), "claude-sonnet-5-5 paid");
@@ -71,8 +74,56 @@ public class LogicTest {
         check(!ModelCatalog.isFreeModel("gpt-6.1-terra", "ollama"), "paid vision not free under ollama");
 
         check(ModelCatalog.PROTOCOL_ANTHROPIC.equals(ModelCatalog.protocolFor("anthropic", "")), "anthropic proto");
-        check(ModelCatalog.PROTOCOL_ANTHROPIC.equals(ModelCatalog.protocolFor("claude_sub", "https://api.anthropic.com/v1")), "claude_sub direct token proto");
-        check(ModelCatalog.PROTOCOL_OPENAI.equals(ModelCatalog.protocolFor("claude_sub", "http://192.168.1.25:8765/v1")), "claude_sub bridge proto");
+        check(ModelCatalog.PROTOCOL_ANTHROPIC.equals(ModelCatalog.protocolFor("anthropic", "http://192.168.1.50:4000/v1")), "anthropic LAN proto");
+        check(ModelCatalog.PROTOCOL_OPENAI.equals(ModelCatalog.protocolFor("claude_sub", "")), "claude_sub default proto");
+        check(ModelCatalog.PROTOCOL_OPENAI.equals(ModelCatalog.protocolFor("claude_sub", "http://127.0.0.1:8765/v1")), "claude_sub local bridge proto");
+        check(ModelCatalog.PROTOCOL_OPENAI.equals(ModelCatalog.protocolFor("claude_sub", "http://192.168.1.25:8765/v1")), "claude_sub LAN bridge proto");
+        check(ModelCatalog.PROTOCOL_OPENAI.equals(ModelCatalog.protocolFor("claude_sub", "https://bridge.example.ts.net/v1")), "claude_sub HTTPS bridge proto");
+        check(ModelCatalog.PROTOCOL_OPENAI.equals(ModelCatalog.protocolFor("claude_sub", "https://proxy.example.com/anthropic.com/v1")), "claude_sub proxy path containing anthropic.com stays OpenAI");
+        check(ModelCatalog.PROTOCOL_OPENAI.equals(ModelCatalog.protocolFor("custom", "https://proxy.example.com/anthropic.com/v1")), "custom proxy path containing anthropic.com stays OpenAI");
+        check(ModelCatalog.PROTOCOL_ANTHROPIC.equals(ModelCatalog.protocolFor("custom", "https://api.anthropic.com/v1")), "custom anthropic.com host uses Anthropic");
+        check("http://127.0.0.1:11434/v1".equals(ModelCatalog.byId("ollama").baseUrl), "ollama loopback url");
+        check("http://127.0.0.1:1234/v1".equals(ModelCatalog.byId("lmstudio").baseUrl), "lmstudio loopback url");
+        check("http://127.0.0.1:8080/v1".equals(ModelCatalog.byId("local_openai").baseUrl), "local_openai loopback url");
+        check("http://127.0.0.1:8765/v1".equals(ModelCatalog.byId("claude_sub").baseUrl), "claude_sub bridge url");
+        check("openai/gpt-oss-120b".equals(ModelCatalog.byId("groq").defaultChat), "groq updated default");
+        check("Qwen/Qwen3.5-9B".equals(ModelCatalog.byId("together").defaultVision), "together updated vision default");
+
+        check(ModelCatalog.isAnthropicHost("https://api.anthropic.com/v1"), "isAnthropicHost true for api.anthropic.com");
+        check(!ModelCatalog.isAnthropicHost("https://proxy.example.com/anthropic.com/v1"), "isAnthropicHost false for proxy path");
+        check("http://127.0.0.1:8765/v1".equals(MemoryStore.migrateLegacyClaudeSubUrl("claude_sub", "https://api.anthropic.com/v1", false)), "migrate legacy claude_sub chat url");
+        check("".equals(MemoryStore.migrateLegacyClaudeSubUrl("claude_sub", "https://api.anthropic.com/v1", true)), "migrate legacy claude_sub same-vision url");
+        check("http://127.0.0.1:8765/v1".equals(MemoryStore.migrateLegacyClaudeSubUrl("claude_sub", "https://api.anthropic.com/v1", false)), "migrate legacy claude_sub sep-vision url");
+        check("https://proxy.example.com/anthropic.com/v1".equals(MemoryStore.migrateLegacyClaudeSubUrl("claude_sub", "https://proxy.example.com/anthropic.com/v1", false)), "preserve claude_sub proxy url with anthropic.com path");
+        check("https://openrouter.ai/api/v1".equals(MemoryStore.computeEffectiveVisionBaseUrl("custom", "", "https://openrouter.ai/api/v1")), "custom blank vision url falls back to chat url");
+        check("https://api.openai.com/v1".equals(MemoryStore.computeEffectiveVisionBaseUrl("openai", "", "https://openrouter.ai/api/v1")), "separate provider uses preset url");
+        check(MemoryStore.visionInheritsChatUrl("same", ""), "same inherits chat url");
+        check(MemoryStore.visionInheritsChatUrl("custom", ""), "custom blank inherits chat url");
+        check(!MemoryStore.visionInheritsChatUrl("custom", "https://x.example/v1"), "custom explicit does not inherit chat url");
+        check(!MemoryStore.visionInheritsChatUrl("openai", ""), "openai preset does not inherit chat url");
+
+        // Free-tier enforcement, vision key origin isolation, and retired model migration
+        check(AiClient.validateProviderModel("openrouter_free", "openai/gpt-6-luna") != null, "openrouter_free blocks paid model");
+        check(AiClient.validateProviderModel("openrouter_free", "openrouter/free") == null, "openrouter_free allows openrouter/free");
+        check(AiClient.validateProviderModel("openrouter_free", "google/gemma-4-31b-it:free") == null, "openrouter_free allows :free");
+
+        check("vkey".equals(MemoryStore.resolveVisionApiKey("vkey", "https://openrouter.ai:443", "https://openrouter.ai/api/v1", "openai", "https://api.openai.com/v1", "https://api.openai.com/v1", "saved", "https://openrouter.ai/api/v1", "chat")), "explicit vision key matching origin wins");
+        check("".equals(MemoryStore.resolveVisionApiKey("vkey", "https://openrouter.ai:443", "https://other.example/v1", "same", "", "", "", "https://other.example/v1", "chat")), "explicit vision key blocked on changed chat url");
+        check("".equals(MemoryStore.resolveVisionApiKey("vkey", "https://openrouter.ai:443", "http://openrouter.ai/api/v1", "same", "", "", "", "http://openrouter.ai/api/v1", "chat")), "explicit vision key blocked on https->http downgrade");
+        check("saved".equals(MemoryStore.resolveVisionApiKey("", "", "https://api.openai.com/v1", "openai", "https://api.openai.com/v1", "https://api.openai.com/v1", "saved", "https://openrouter.ai/api/v1", "chat")), "separate provider matching origin reuses key");
+        check("".equals(MemoryStore.resolveVisionApiKey("", "", "http://api.openai.com/v1", "openai", "http://api.openai.com/v1", "https://api.openai.com/v1", "saved", "https://openrouter.ai/api/v1", "chat")), "separate provider https->http downgrade blocked");
+        check("".equals(MemoryStore.resolveVisionApiKey("", "", "http://127.0.0.1:8080/v1", "openai", "http://127.0.0.1:8080/v1", "https://api.openai.com/v1", "saved", "https://openrouter.ai/api/v1", "chat")), "separate provider override host does not leak key");
+        check("".equals(MemoryStore.resolveVisionApiKey("", "", "http://127.0.0.1:8080/v1", "custom", "http://127.0.0.1:8080/v1", "", "saved", "https://openrouter.ai/api/v1", "chat")), "custom vision provider does not leak saved key");
+        check("chat".equals(MemoryStore.resolveVisionApiKey("", "", "https://openrouter.ai/api/v1", "same", "", "", "", "https://openrouter.ai/api/v1", "chat")), "same provider empty vision url reuses chat key");
+        check("chat".equals(MemoryStore.resolveVisionApiKey("", "", "https://openrouter.ai/api/v1", "same", "https://openrouter.ai/api/v1", "", "", "https://openrouter.ai/api/v1", "chat")), "same provider matching origin reuses chat key");
+        check("".equals(MemoryStore.resolveVisionApiKey("", "", "http://openrouter.ai/api/v1", "same", "http://openrouter.ai/api/v1", "", "", "https://openrouter.ai/api/v1", "chat")), "same provider https->http downgrade blocked");
+        check("".equals(MemoryStore.resolveVisionApiKey("", "", "https://api.openai.com/v1", "same", "https://api.openai.com/v1", "", "", "https://openrouter.ai/api/v1", "chat")), "same provider override host does not leak chat key");
+
+        check("openai/gpt-oss-120b".equals(MemoryStore.migrateRetiredModel("groq", "llama-3.3-70b-versatile", false)), "migrate retired groq 70b chat");
+        check("openai/gpt-oss-120b".equals(MemoryStore.migrateRetiredModel("groq", "llama-3.1-8b-instant", false)), "migrate retired groq 8b chat");
+        check("".equals(MemoryStore.migrateRetiredModel("groq", "llama-3.3-70b-versatile", true)), "migrate retired groq vision");
+        check("Qwen/Qwen3.5-9B".equals(MemoryStore.migrateRetiredModel("together", "Qwen/Qwen2.5-VL-72B-Instruct", true)), "migrate retired together vision");
+        check("gpt-6-luna".equals(MemoryStore.migrateRetiredModel("openai", "gpt-6-luna", false)), "active model preserved");
 
         // Legacy index migration
         check("openai".equals(ModelCatalog.legacyIdForIndex(1)), "legacy 1");

@@ -5,6 +5,7 @@ import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
+import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.PixelFormat;
 import android.hardware.display.DisplayManager;
@@ -40,6 +41,8 @@ public class ScreenCaptureService extends Service {
     private int width, height, dpi;
     private Handler h;
     private Bitmap cachedFrame;
+    private int activeSessionId = 0;
+    private int latestStartId = 0;
 
     @Override
     public void onCreate() {
@@ -52,20 +55,62 @@ public class ScreenCaptureService extends Service {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent == null) {
-            stopSelf();
+            stopSelfResult(startId);
             return START_NOT_STICKY;
         }
         String a = intent.getAction();
         if (ACTION_START.equals(a)) {
-            startProjectionForeground();
+            int mySession;
+            synchronized (captureLock) {
+                latestStartId = startId;
+                mySession = ++activeSessionId;
+            }
+            try {
+                startProjectionForeground();
+            } catch (Exception e) {
+                DragonBus.post("Couldn't start screen view: " + e.getMessage());
+                int stopId = -1;
+                synchronized (captureLock) {
+                    if (activeSessionId == mySession) {
+                        teardown();
+                        stopId = latestStartId;
+                    }
+                }
+                if (stopId > 0) stopSelfResult(stopId);
+                return START_NOT_STICKY;
+            }
             int code = intent.getIntExtra("code", 0);
             Intent data = intent.getParcelableExtra("data");
-            setup(code, data);
-        } else if (ACTION_CAPTURE.equals(a) && hasProjection) {
-            h.post(this::captureAndAnalyze);
+            setup(code, data, mySession);
+        } else if (ACTION_CAPTURE.equals(a)) {
+            boolean active;
+            synchronized (captureLock) {
+                latestStartId = startId;
+                active = hasProjection;
+            }
+            if (active) {
+                h.post(this::captureAndAnalyze);
+            } else {
+                stopSelfResult(startId);
+            }
         } else if (ACTION_STOP.equals(a)) {
-            teardown();
-            stopSelf();
+            int stopId;
+            synchronized (captureLock) {
+                latestStartId = startId;
+                activeSessionId++;
+                teardown();
+                stopId = latestStartId;
+            }
+            stopSelfResult(stopId);
+        } else {
+            boolean active;
+            synchronized (captureLock) {
+                latestStartId = startId;
+                active = hasProjection;
+            }
+            if (!active) {
+                stopSelfResult(startId);
+            }
         }
         return START_NOT_STICKY;
     }
@@ -79,9 +124,10 @@ public class ScreenCaptureService extends Service {
         }
     }
 
-    private void setup(int code, Intent data) {
+    private void setup(int code, Intent data, int sessionId) {
         try {
             synchronized (captureLock) {
+                if (activeSessionId != sessionId) return;
                 teardown();
                 DisplayMetrics dm = new DisplayMetrics();
                 ((WindowManager) getSystemService(Context.WINDOW_SERVICE)).getDefaultDisplay().getRealMetrics(dm);
@@ -90,11 +136,26 @@ public class ScreenCaptureService extends Service {
                 dpi = dm.densityDpi;
                 MediaProjectionManager mpm = (MediaProjectionManager) getSystemService(MEDIA_PROJECTION_SERVICE);
                 projection = mpm.getMediaProjection(code, data);
+                final MediaProjection activeProj = projection;
                 projection.registerCallback(new MediaProjection.Callback() {
                     @Override
                     public void onStop() {
-                        teardown();
-                        stopSelf();
+                        int stopId = -1;
+                        synchronized (captureLock) {
+                            if (activeSessionId != sessionId || projection != activeProj) return;
+                            teardown();
+                            stopId = latestStartId;
+                        }
+                        if (stopId > 0) stopSelfResult(stopId);
+                    }
+
+                    @Override
+                    public void onCapturedContentResize(int newWidth, int newHeight) {
+                        if (newWidth <= 0 || newHeight <= 0) return;
+                        synchronized (captureLock) {
+                            if (activeSessionId != sessionId || projection != activeProj || display == null) return;
+                            resizeCaptureLocked(newWidth, newHeight);
+                        }
                     }
                 }, h);
                 reader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2);
@@ -104,8 +165,43 @@ public class ScreenCaptureService extends Service {
             }
         } catch (Exception e) {
             DragonBus.post("Couldn't start screen view: " + e.getMessage());
-            teardown();
-            stopSelf();
+            int stopId = -1;
+            synchronized (captureLock) {
+                if (activeSessionId == sessionId) {
+                    teardown();
+                    stopId = latestStartId;
+                }
+            }
+            if (stopId > 0) stopSelfResult(stopId);
+        }
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        if (Build.VERSION.SDK_INT >= 34 || !hasProjection) return;
+        DisplayMetrics dm = new DisplayMetrics();
+        ((WindowManager) getSystemService(Context.WINDOW_SERVICE)).getDefaultDisplay().getRealMetrics(dm);
+        synchronized (captureLock) {
+            if (display == null) return;
+            resizeCaptureLocked(dm.widthPixels, dm.heightPixels);
+        }
+    }
+
+    private void resizeCaptureLocked(int newW, int newH) {
+        if (newW <= 0 || newH <= 0 || (newW == width && newH == height)) return;
+        width = newW;
+        height = newH;
+        ImageReader oldReader = reader;
+        reader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2);
+        display.resize(width, height, dpi);
+        display.setSurface(reader.getSurface());
+        if (oldReader != null) {
+            try { oldReader.close(); } catch (Exception ignored) {}
+        }
+        if (cachedFrame != null) {
+            cachedFrame.recycle();
+            cachedFrame = null;
         }
     }
 
